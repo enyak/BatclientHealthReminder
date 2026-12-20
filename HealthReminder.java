@@ -77,47 +77,52 @@ public class HealthReminder extends BatClientPlugin {
         }
     }
 
-    /** Loads healthreminder.png from the plugin's folder, scaled to fit the given width. Returns null if missing. */
-private JLabel loadPicture(int maxWidth) {
-    try {
-        String dir = null;
-        try { dir = getBaseDirectory(); } catch (Throwable t) { /* use home */ }
-        // File[] candidates = {
-        //     dir == null ? null : new File(dir, "healthreminder.png"),
-        //     new File(System.getProperty("user.home"), "healthreminder.png")
-        // };
-
-        // Look for image in more places than batclients root.
-        File jarDir = null;
+    /**
+     * Loads healthreminder.png, scaled to fit the given width. Looks for a file first (next to the
+     * plugin jar, in the client's plugins folder, the client folder, your home folder), so you can
+     * swap the picture without rebuilding. If there is none, it uses the copy bundled in the jar.
+     * Returns null if no picture is found.
+     */
+    private JLabel loadPicture(int maxWidth) {
         try {
-            // the folder that contains HealthReminder.jar, i.e. the plugins folder
-            jarDir = new File(HealthReminder.class.getProtectionDomain()
-                    .getCodeSource().getLocation().toURI()).getParentFile();
-        } catch (Throwable t) { /* fall back to the paths below */ }
-        File[] candidates = {
-            jarDir == null ? null : new File(jarDir, "healthreminder.png"),
-            dir == null ? null : new File(dir, "plugins/healthreminder.png"),
-            dir == null ? null : new File(dir, "healthreminder.png"),
-            new File(System.getProperty("user.home"), "healthreminder.png")
-        };
-
-
-        for (File f : candidates) {
-            if (f == null || !f.exists()) continue;
-            BufferedImage img = ImageIO.read(f);
-            if (img == null) continue;
+            String dir = null;
+            try { dir = getBaseDirectory(); } catch (Throwable t) { /* use the other places */ }
+            File jarDir = null;
+            try {
+                // the folder that contains HealthReminder.jar, i.e. the plugins folder
+                jarDir = new File(HealthReminder.class.getProtectionDomain()
+                        .getCodeSource().getLocation().toURI()).getParentFile();
+            } catch (Throwable t) { /* fall back to the paths below */ }
+            File[] candidates = {
+                jarDir == null ? null : new File(jarDir, "healthreminder.png"),
+                dir == null ? null : new File(dir, "plugins/healthreminder.png"),
+                dir == null ? null : new File(dir, "healthreminder.png"),
+                new File(System.getProperty("user.home"), "healthreminder.png")
+            };
+            BufferedImage img = null;
+            for (File f : candidates) {
+                if (f == null || !f.exists()) continue;
+                try {
+                    img = ImageIO.read(f);
+                } catch (IOException e) {
+                    img = null;
+                }
+                if (img != null) break;
+            }
+            if (img == null) { // fall back to the copy inside the jar
+                java.net.URL res = HealthReminder.class.getResource("/healthreminder.png");
+                if (res != null) img = ImageIO.read(res);
+            }
+            if (img == null) return null;
             int w = Math.min(maxWidth, img.getWidth());
             int h = img.getHeight() * w / img.getWidth();
-            Image scaled = img.getScaledInstance(w, h, Image.SCALE_SMOOTH);
-            JLabel l = new JLabel(new ImageIcon(scaled));
+            JLabel l = new JLabel(new ImageIcon(img.getScaledInstance(w, h, Image.SCALE_SMOOTH)));
             l.setAlignmentX(0f);
             return l;
+        } catch (Throwable t) {
+            return null; // no picture, no problem
         }
-    } catch (Throwable t) {
-        // no picture, no problem
     }
-    return null;
-}
 
     static final long AWAY_GAP_MS = 120000L;
 
@@ -544,7 +549,7 @@ private JLabel loadPicture(int maxWidth) {
             picPanel.add(pic);
         } else {
             JLabel hint = new JLabel("<html><body style='width:240px;text-align:center'>"
-                    + "Put a picture named healthreminder.png in the Batclient folder to show it here.</body></html>");
+                    + "No picture found. Put healthreminder.png in the plugins folder or bundle it in the jar.</body></html>");
             hint.setForeground(MUTE);
             picPanel.add(hint);
         }
